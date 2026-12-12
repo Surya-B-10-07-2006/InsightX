@@ -1,6 +1,6 @@
 import logging
 from fastapi import APIRouter, HTTPException, Depends
-from routers.auth import get_current_user_id
+from routers.auth import get_current_user_id, require_project_owner
 from database import db_manager
 from services.provenance_service import analyze_code_provenance
 from services.compliance_service import analyze_license_compliance
@@ -12,6 +12,7 @@ router = APIRouter(prefix="/api/provenance", tags=["AI Code Provenance & Legal G
 # /sbom/{project_id} MUST be registered before /{project_id} to avoid wildcard capture
 @router.get("/sbom/{project_id}")
 async def get_sbom(project_id: str, user_id: str = Depends(get_current_user_id)):
+    await require_project_owner(project_id, user_id)
     """Return SBOM packages and license analysis for a project."""
     preds_col = db_manager.get_collection("predictions")
     pred = await preds_col.find_one({"project_id": project_id})
@@ -36,6 +37,7 @@ async def get_sbom(project_id: str, user_id: str = Depends(get_current_user_id))
 
 @router.get("/{project_id}")
 async def get_provenance_report(project_id: str, user_id: str = Depends(get_current_user_id)):
+    await require_project_owner(project_id, user_id)
     preds_col = db_manager.get_collection("predictions")
     pred = await preds_col.find_one({"project_id": project_id})
     if not pred:

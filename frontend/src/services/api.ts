@@ -7,12 +7,29 @@ import type {
 export const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
+  withCredentials: true,
 });
 
+let csrfToken: string | null = null;
+
+export const setCsrfToken = (token: string | null) => {
+  csrfToken = token;
+  if (token) sessionStorage.setItem('insightx_csrf', token);
+  else sessionStorage.removeItem('insightx_csrf');
+};
+
+export const clearClientAuth = () => {
+  csrfToken = null;
+  sessionStorage.removeItem('insightx_csrf');
+  localStorage.removeItem('insightx_token');
+  localStorage.removeItem('insightx_user');
+  sessionStorage.removeItem('insightx_token');
+  sessionStorage.removeItem('insightx_user');
+};
+
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('insightx_token');
-  if (token && config.headers) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if (csrfToken && config.headers && !['get', 'head', 'options'].includes((config.method || 'get').toLowerCase())) {
+    config.headers['X-CSRF-Token'] = csrfToken;
   }
   return config;
 }, (error) => Promise.reject(error));
@@ -21,11 +38,8 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('insightx_token');
-      localStorage.removeItem('insightx_user');
-      if (window.location.pathname !== '/auth' && window.location.pathname !== '/') {
-        window.location.href = '/auth';
-      }
+      clearClientAuth();
+      window.dispatchEvent(new Event('insightx:unauthorized'));
     }
     return Promise.reject(error);
   }
@@ -34,9 +48,6 @@ api.interceptors.response.use(
 // --- GitHub ---
 export const analyzeGitHubRepo = (repo_url: string, github_token?: string) =>
   api.post<GitHubAnalyzeResponse>('/github/analyze', { repo_url, github_token });
-
-export const getGitHubReport = (projectId: string) =>
-  api.get(`/github/report/${projectId}`);
 
 // --- Compliance ---
 export const getSOC2Report = (projectId: string) =>

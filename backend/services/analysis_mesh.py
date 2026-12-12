@@ -31,6 +31,16 @@ LANGUAGE_CONFIGS = {
     ".sh": {"language": "Shell", "category": "Automation / Scripts"},
 }
 
+EXTENSION_LANGUAGE_OVERRIDES = {
+    ".py": "Python",
+    ".pyi": "Python",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".java": "Java",
+}
+
 class PolyglotAnalysisMesh:
     """Polyglot AST & multi-language syntax analysis mesh.
     Computes Halstead volume, Maintainability Index, Defect Markers, and Language Distribution.
@@ -40,7 +50,7 @@ class PolyglotAnalysisMesh:
     def analyze_file(file_path: str, content: str) -> Dict[str, Any]:
         ext = os.path.splitext(file_path)[1].lower()
         lang_info = LANGUAGE_CONFIGS.get(ext, {"language": "Other", "category": "General"})
-        lang_name = lang_info["language"]
+        lang_name = EXTENSION_LANGUAGE_OVERRIDES.get(ext, lang_info["language"])
 
         lines = content.splitlines()
         loc = len(lines)
@@ -206,7 +216,18 @@ class PolyglotAnalysisMesh:
             })
 
         distribution.sort(key=lambda x: x["loc"], reverse=True)
-        primary_lang = distribution[0]["language"] if distribution else "Unknown"
+        detectable_languages = [item["language"] for item in distribution if item["language"] != "Other"]
+        if len(detectable_languages) > 1:
+            primary_lang = f"Mixed ({', '.join(detectable_languages)})"
+        elif detectable_languages:
+            primary_lang = detectable_languages[0]
+        else:
+            primary_lang = "Unknown"
+        language_counts = {
+            item["language"]: item["files_count"]
+            for item in distribution
+            if item["language"] != "Other"
+        }
 
         avg_comp_all = round(sum(f.get("complexity", 1.0) for f in parsed_files) / max(len(parsed_files), 1), 2)
         avg_mi_all = round(sum(f.get("maintainability_index", 75.0) for f in parsed_files) / max(len(parsed_files), 1), 1)
@@ -219,5 +240,6 @@ class PolyglotAnalysisMesh:
             "average_complexity": avg_comp_all,
             "average_maintainability": avg_mi_all,
             "total_defect_markers": total_defects,
-            "polyglot_languages_count": len(distribution)
+            "polyglot_languages_count": len(detectable_languages),
+            "language_counts": language_counts
         }

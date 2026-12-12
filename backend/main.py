@@ -3,11 +3,12 @@ import uvicorn
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 import logging
 
 from config import settings
 from database import db_manager
-from routers import auth, upload, ml
+from routers import auth, ml
 from routers import github, compliance, collaboration, provenance
 
 logging.basicConfig(
@@ -57,20 +58,24 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
-    ],
+    allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Accept", "Authorization", "Content-Type", "X-CSRF-Token"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+@app.middleware("http")
+async def no_store_authenticated_responses(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    return response
 
 # Existing routers
 app.include_router(auth.router)
-app.include_router(upload.router)
 app.include_router(ml.router)
 # New feature routers
 app.include_router(github.router)
@@ -91,4 +96,9 @@ async def root():
 if __name__ == "__main__":
     port = int(os.getenv("PORT", settings.PORT))
     logger.info(f"Starting InsightX FastAPI Uvicorn Server on http://0.0.0.0:{port}")
-    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=port,
+        reload=os.getenv("UVICORN_RELOAD", "").lower() in ("1", "true", "yes"),
+    )

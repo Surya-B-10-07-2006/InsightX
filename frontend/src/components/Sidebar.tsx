@@ -1,13 +1,13 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { UploadCloud, PlayCircle, LayoutDashboard, Settings } from 'lucide-react';
+import { Github, PlayCircle, LayoutDashboard, Settings } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
   const navItems = [
-    { path: '/upload', label: 'Upload File', icon: UploadCloud, description: 'PDF / ZIP Security Scan' },
+    { path: '/analyze', label: 'Analyze Repository', icon: Github, description: 'GitHub Repository Analysis' },
     { path: '/ml-running', label: 'ML Pipeline', icon: PlayCircle, description: 'Live Step Execution' },
     { path: '/dashboard', label: 'Intelligence Dashboard', icon: LayoutDashboard, description: 'Predictions & SHAP' },
-    { path: '/settings', label: 'Settings', icon: Settings, description: 'Profile & WhatsApp Config' },
+    { path: '/settings', label: 'Settings', icon: Settings, description: 'Profile & Integrations' },
   ];
 
   return (
@@ -55,7 +55,7 @@ export const Sidebar: React.FC = () => {
               ONLINE
             </span>
           </div>
-          <p className="text-[11px] text-slate-500">XGBoost • SHAP • NetworkX</p>
+          <p className="text-[11px] text-slate-500">Random Forest • SHAP • NetworkX</p>
         </div>
       </div>
     </aside>

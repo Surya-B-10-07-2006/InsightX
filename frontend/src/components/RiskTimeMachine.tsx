@@ -16,7 +16,7 @@ export const RiskTimeMachine: React.FC<RiskTimeMachineProps> = ({ data }) => {
         <AlertTriangle className="h-7 w-7 text-amber-400" />
         <h4 className="text-sm font-bold text-amber-200">Insufficient Evidence for Time Machine Simulation</h4>
         <p className="text-xs text-slate-400">
-          No source code metrics were extracted from the uploaded file. Upload a parseable ZIP archive to enable 7/14/30-day risk trajectory simulation.
+          No source code metrics were extracted from this repository. Connect a GitHub repository with parseable source files to enable risk trajectory simulation.
         </p>
       </div>
     );

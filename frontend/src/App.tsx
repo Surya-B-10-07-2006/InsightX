@@ -6,7 +6,7 @@ import { ProtectedLayout } from './components/ProtectedLayout';
 
 import { HomePage } from './pages/HomePage';
 import { AuthPage } from './pages/AuthPage';
-import { UploadPage } from './pages/UploadPage';
+import { AnalyzePage } from './pages/UploadPage';
 import { MLRunningPage } from './pages/MLRunningPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -23,7 +23,8 @@ export const App: React.FC = () => {
 
             {/* Protected App Routes */}
             <Route element={<ProtectedLayout />}>
-              <Route path="/upload" element={<UploadPage />} />
+              <Route path="/analyze" element={<AnalyzePage />} />
+              <Route path="/upload" element={<AnalyzePage />} />
               <Route path="/ml-running" element={<MLRunningPage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/settings" element={<SettingsPage />} />

@@ -110,7 +110,7 @@ class DatabaseManager:
         except Exception as e:
             logger.warning(f"MongoDB connection failed ({e}). Initializing high-performance local store fallback.")
             self.is_connected = False
-            for col_name in ["users", "projects", "predictions", "alerts"]:
+            for col_name in ["users", "projects", "predictions"]:
                 self.fallback_collections[col_name] = LocalCollection(col_name)
 
     def get_collection(self, collection_name: str):

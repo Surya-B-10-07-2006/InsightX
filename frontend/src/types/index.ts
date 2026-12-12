@@ -2,32 +2,11 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  phone_number: string;
 }
 
 export interface AuthResponse {
-  token: string;
+  csrf_token: string;
   user: User;
-}
-
-export interface SecurityScan {
-  secrets_detected_count: number;
-  prohibited_files_blocked: number;
-  blocked_files: string[];
-  status: string;
-}
-
-export interface UploadResponse {
-  project_id: string;
-  filename: string;
-  source_type: 'PDF_PHR' | 'PROJECT_ZIP';
-  security_scan: SecurityScan;
-  extracted_summary: {
-    lines_of_code: number;
-    cyclomatic_complexity: number;
-    dependency_coupling: number;
-    top_hotspot_file: string;
-  };
 }
 
 export interface GitHubAnalyzeResponse {
@@ -300,6 +279,7 @@ export interface PolyglotMeshReport {
   average_maintainability: number;
   total_defect_markers: number;
   polyglot_languages_count: number;
+  language_counts?: Record<string, number>;
 }
 
 export interface AIProvenanceGate {
@@ -416,17 +396,19 @@ export interface EvidenceQuality {
 }
 
 export interface ModelPerformance {
-  accuracy: number;
-  precision: number;
-  recall: number;
-  f1_score: number;
-  mae: number;
-  rmse: number;
-  roc_auc: number;
+  model_source: string;
+  measurement_reason: string;
+  accuracy: number | null;
+  precision: number | null;
+  recall: number | null;
+  f1_score: number | null;
+  mae: number | null;
+  rmse: number | null;
+  roc_auc: number | null;
   calibration_points: Array<{ predicted_probability: number; actual_frequency: number }>;
   prediction_vs_actual: Array<{ sample: string; predicted_risk: number; actual_risk: number; error: number }>;
-  feature_drift_psi: number;
-  concept_drift_status: string;
+  feature_drift_psi: number | null;
+  concept_drift_status: string | null;
 }
 
 export interface GitHubSummary {
@@ -656,6 +638,8 @@ export interface DashboardData {
     loc?: number;
   }>;
   ml_results: {
+    model_source: string;
+    is_experimental: boolean;
     overall_risk_score: number;
     risk_level: 'CRITICAL' | 'HIGH' | 'MODERATE' | 'LOW';
     model_confidence?: number;
@@ -689,6 +673,25 @@ export interface DashboardData {
   time_machine: TimeMachineData;
   intervention_roi: InterventionROI;
   scope_drift?: ScopeDriftIntelligence;
+  ai_explanations: {
+    source: string;
+    executive_summary: string;
+    report_sections: Array<{ section: string; content: string }>;
+    preventive_recommendations: string[];
+    executive_decisions?: ExecutiveDecisionPanel;
+  };
+  compliance_report?: SOC2Report;
+  predictive_compliance?: PredictiveCompliance;
+  license_report?: LicenseReport;
+  provenance_report?: ProvenanceReport & {
+    ai_code_governance?: AICodeGovernance;
+    advanced_license_ip_governance?: LicenseIPGovernance;
+  };
+  comments?: CollabComment[];
+  approvals?: ApprovalRecord[];
+  approval_status?: string;
+}
+
 // ---------------------------------------------------------------------------
 // Evidence-Based Executive Decision Engine Types
 // ---------------------------------------------------------------------------
@@ -733,6 +736,7 @@ export interface ExecutiveDecisionPanel {
   evidence_grounded: boolean;
 }
 
+export interface DashboardDataAIFields {
   ai_explanations: {
     source: string;
     executive_summary: string;

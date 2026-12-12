@@ -500,6 +500,7 @@ def generate_executive_decisions(
     license_report: Dict[str, Any],
     sast_findings: List[Dict[str, Any]],
     source_type: str,
+    api_key: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Generate 3–5 evidence-grounded executive decisions.
@@ -508,6 +509,7 @@ def generate_executive_decisions(
     clear executive-level decision text. All Groq output is validated against
     actual analysis values before return. Falls back to rule engine on failure.
     """
+    effective_api_key = api_key or settings.GROQ_API_KEY
     compliance_fail_count = int((compliance_report or {}).get("fail_count") or 0)
     crit_sast = [f for f in (sast_findings or []) if f.get("severity") in {"CRITICAL", "HIGH"}]
     top_failure = failure_rankings[0] if failure_rankings else {}
@@ -601,10 +603,10 @@ RULES:
 - Decision text must name the specific file/module and cite the exact metric value
 - Do NOT wrap output in markdown fences — output raw JSON only"""
 
-    if settings.GROQ_API_KEY and len(settings.GROQ_API_KEY.strip()) > 5:
+    if effective_api_key and len(effective_api_key.strip()) > 5:
         try:
             from groq import Groq
-            client = Groq(api_key=settings.GROQ_API_KEY.strip())
+            client = Groq(api_key=effective_api_key.strip())
             groq_model = _get_groq_model(use_case="executive")
             clamped_tokens = max(1, min(4096, int(_GROQ_MAX_TOKENS)))
 
@@ -667,7 +669,7 @@ RULES:
             raise RuntimeError(f"Groq API call failed: {e}")
 
     # ---- No silent fallback - raise error if Groq not configured ----
-    raise ValueError("Groq API key not configured. Please set GROQ_API_KEY in environment or .env file to generate executive decisions.")
+    raise ValueError("Groq API key not configured. Set one in user settings or GROQ_API_KEY in the environment to generate executive decisions.")
 
 
 # ---------------------------------------------------------------------------
@@ -927,7 +929,9 @@ class GroqExplanationService:
         github_summary: Dict[str, Any] = None,
         source_type: str = "UNKNOWN",
         sast_findings: Optional[List[Dict[str, Any]]] = None,
+        api_key: Optional[str] = None,
     ) -> Dict[str, Any]:
+        effective_api_key = api_key or settings.GROQ_API_KEY
         metrics = metrics or {}
         failure_rankings = failure_rankings or []
         shap_feature_importance = shap_feature_importance or []
@@ -968,7 +972,7 @@ class GroqExplanationService:
                 "report_sections": [
                     {
                         "section": "Insufficient Evidence",
-                        "content": f"Repository '{project_name}' contains no parseable source code. Upload a ZIP with .py, .js, .ts, .java, or .cpp files to generate a full risk report."
+                        "content": f"Repository '{project_name}' contains no parseable source code. Connect a repository with .py, .js, .ts, .java, or .cpp files to generate a risk report."
                     }
                 ],
                 "executive_summary": f"Repository '{project_name}' contains insufficient source code evidence for AI narrative synthesis.",
@@ -982,7 +986,7 @@ class GroqExplanationService:
                     "data_source": "N/A"
                 },
                 "preventive_recommendations": [
-                    "Upload a source code ZIP archive containing parseable .py, .js, .ts, .java, or .cpp files.",
+                    "Connect a repository containing parseable .py, .js, .ts, .java, or .cpp files.",
                     "Ensure source files are located at root or uncompressed subdirectories.",
                     "Verify file permissions and structure before uploading.",
                 ],
@@ -1028,13 +1032,14 @@ class GroqExplanationService:
             license_report=license_report,
             sast_findings=sast_findings,
             source_type=source_type,
+            api_key=effective_api_key,
         )
 
         # ---- Step 2: Groq narrative report ----
-        if settings.GROQ_API_KEY and len(settings.GROQ_API_KEY.strip()) > 5:
+        if effective_api_key and len(effective_api_key.strip()) > 5:
             try:
                 from groq import Groq
-                client = Groq(api_key=settings.GROQ_API_KEY.strip())
+                client = Groq(api_key=effective_api_key.strip())
                 groq_model = _get_groq_model()
 
                 c_comp = metrics.get("cyclomatic_complexity", "N/A")

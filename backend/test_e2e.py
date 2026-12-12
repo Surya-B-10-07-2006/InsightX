@@ -1,14 +1,13 @@
 import asyncio
-import io
-import zipfile
 from database import db_manager
-from security import SecurityInspector, hash_password, verify_password, create_access_token, decode_access_token
-from services.parser_service import ProjectParserService
+from security import hash_password, verify_password, create_access_token, decode_access_token
 from services.ml_engine import ml_service
 from services.network_service import NetworkXGraphService
 from services.similarity_service import ProjectSimilarityService
 from services.simulation_service import RiskSimulationService
 from services.pipeline_service import pipeline_service
+from services.analysis_mesh import PolyglotAnalysisMesh
+from services.compliance_service import generate_soc2_evidence, count_control_results
 
 async def test_database_and_auth():
     await db_manager.initialize()
@@ -25,22 +24,6 @@ async def test_database_and_auth():
     decoded = decode_access_token(token)
     assert decoded["sub"] == "user_123", "JWT decode failed"
     print("[OK] Database & Auth Security Passed")
-
-def test_zip_security_scanner():
-    # Verify .env blocking
-    allowed, reason = SecurityInspector.is_file_allowed(".env")
-    assert allowed is False, ".env security rule failed"
-
-    # Create dummy zip with 1 safe code file and 1 blocked key file
-    zip_buffer = io.BytesIO()
-    with zipfile.ZipFile(zip_buffer, "w") as zf:
-        zf.writestr("src/main.py", "def add(a, b):\n    return a + b\n")
-        zf.writestr("secrets.pem", "-----BEGIN PRIVATE KEY-----")
-
-    parsed = ProjectParserService.parse_project_zip(zip_buffer.getvalue(), "test_project.zip")
-    assert parsed["source_type"] == "PROJECT_ZIP"
-    assert len(parsed["blocked_files"]) > 0, "ZIP scanner blocked file check failed"
-    print("[OK] Security Scanner & AST Parser Passed")
 
 def test_ml_suite_and_simulation():
     metrics = {
@@ -98,8 +81,8 @@ def test_unified_14_capabilities_pipeline():
         project_id="test_pipeline_proj",
         user_id="user_admin",
         project_name="PowerLeau Production Verification",
-        filename="powerleau_test.zip",
-        source_type="PROJECT_ZIP",
+        filename="powerleau_github_repo",
+        source_type="GITHUB",
         raw_files_with_content=raw_files,
         declared_packages=declared_pkgs
     )
@@ -153,12 +136,91 @@ def test_unified_14_capabilities_pipeline():
 
     print("[OK] All 14 Intelligence Capabilities Unified Pipeline Passed")
 
+def test_source_hotspots_exclude_documentation():
+    raw_files = [
+        {"file": "README.md", "content": "# Documentation"},
+        {"file": "docs/guide.MD", "content": "# Guide"},
+        {"file": "src/train.py", "content": "def train():\n    if True:\n        return 1\n"},
+        {"file": "app.ts", "content": "export function run() { if (true) return 1; }"},
+    ]
+    result = pipeline_service.run_pipeline(
+        project_id="cloudxlab-ml",
+        user_id="test",
+        project_name="cloudxlab/ml",
+        filename="cloudxlab-ml",
+        source_type="GITHUB",
+        raw_files_with_content=raw_files,
+        declared_packages=[],
+    )
+    hotspots = result.get("hotspots", [])
+    assert all(not h["file"].lower().endswith((".md", ".txt")) for h in hotspots)
+    assert all(h["file"].lower().rsplit(".", 1)[-1] != "md" for h in hotspots)
+
+
+def test_extension_language_detection():
+    python_only = [
+        PolyglotAnalysisMesh.analyze_file("src/main.py", "def main():\n    return 1\n"),
+    ]
+    python_summary = PolyglotAnalysisMesh.aggregate_mesh(python_only)
+    assert python_summary["primary_language"] == "Python"
+    assert python_summary["language_counts"] == {"Python": 1}
+
+    mixed = [
+        PolyglotAnalysisMesh.analyze_file("src/main.py", "def main():\n    return 1\n"),
+        PolyglotAnalysisMesh.analyze_file("src/app.js", "function app() { return 1; }\n"),
+        PolyglotAnalysisMesh.analyze_file("src/server.ts", "export function server() { return 1; }\n"),
+    ]
+    mixed_summary = PolyglotAnalysisMesh.aggregate_mesh(mixed)
+    assert mixed_summary["primary_language"] == "Mixed (Python, JavaScript, TypeScript)"
+    assert mixed_summary["language_counts"] == {"Python": 1, "JavaScript": 1, "TypeScript": 1}
+
+
+def test_soc2_counts_match_table_and_score():
+    report = generate_soc2_evidence(
+        {
+            "id": "soc2-test",
+            "name": "SOC 2 Test",
+            "source_type": "GITHUB_REPO",
+            "metrics": {"defect_density": 0.5},
+            "total_prs_sampled": 3,
+            "ci_status": "PASSING",
+            "detected_secrets": [],
+        },
+        {"ml_results": {"overall_risk_score": 40.0}},
+    )
+
+    table_counts = count_control_results(report["evidence_items"])
+    table_pass_count = sum(
+        1 for item in report["evidence_items"] if item["status"] == "PASS"
+    )
+    table_fail_count = sum(
+        1 for item in report["evidence_items"] if item["status"] == "FAIL"
+    )
+    table_review_count = sum(
+        1 for item in report["evidence_items"] if item["status"] == "NEEDS_REVIEW"
+    )
+
+    assert table_counts["pass_count"] == report["pass_count"] == table_pass_count
+    assert table_counts["fail_count"] == report["fail_count"] == table_fail_count
+    assert table_counts["needs_review_count"] == report["needs_review_count"] == table_review_count
+    assert report["control_status_counts"]["pass_count"] == report["pass_count"]
+    assert report["control_status_counts"]["fail_count"] == report["fail_count"]
+    assert report["control_status_counts"]["needs_review_count"] == report["needs_review_count"]
+    expected_score = round(
+        (report["pass_count"] / len(report["evidence_items"])) * 100,
+        1,
+    )
+    assert report["compliance_score"] == expected_score
+
+
 if __name__ == "__main__":
     print("Running InsightX Comprehensive E2E Validation Suite...")
     asyncio.run(test_database_and_auth())
-    test_zip_security_scanner()
     test_ml_suite_and_simulation()
     test_unified_14_capabilities_pipeline()
+    test_source_hotspots_exclude_documentation()
+    test_extension_language_detection()
+    test_soc2_counts_match_table_and_score()
     print("\n========================================================")
     print("ALL PRODUCTION ML, SECURITY, ARCHITECTURE & INTEGRATION")
     print("TESTS PASSED WITH 100% MATHEMATICAL & LOGICAL INTEGRITY!")

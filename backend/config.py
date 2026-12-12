@@ -4,9 +4,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     PORT: int = 8000
     MONGODB_URL: str = "mongodb://localhost:27017/insightx"
-    JWT_SECRET: str = "insightx_production_super_secret_jwt_key_2026"
+    JWT_SECRET: str = ""
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    SESSION_IDLE_TIMEOUT_MINUTES: int = 30
+    SESSION_ABSOLUTE_TIMEOUT_HOURS: int = 8
+    DEMO_MODE: bool = False
+    COOKIE_SECURE: bool = True
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
 
     GROQ_API_KEY: str = ""
     GROQ_MODEL_EXECUTIVE: str = "openai/gpt-oss-120b"
@@ -17,6 +22,7 @@ class Settings(BaseSettings):
     GITHUB_TOKEN: str = ""
     GITHUB_CLIENT_ID: str = ""
     GITHUB_CLIENT_SECRET: str = ""
+    ENCRYPTION_KEY: str = ""
 
     PBKDF2_SALT: str = ""
 

@@ -1,223 +1,201 @@
-# InsightX — Enterprise AI & ML Project Health Risk Platform
+# InsightX
 
-**InsightX** is an end-to-end, production-ready full-stack Machine Learning & AI platform designed for technical leaders, CTOs, and engineering managers. It delivers predictive project health risk analytics, failure-type multi-class classification, code hotspot detection, defect forecasting, developer burnout index estimation, NetworkX dependency centrality graph analysis, interactive scope-drift calculation, supply-chain license governance, AI-code attribution, and automated Twilio WhatsApp risk notifications.
+## 1. Description
 
----
+InsightX is a prototype that accepts a public GitHub repository URL, fetches repository metadata and a sample of source files, runs static analysis, computes quality, security, and architecture scores, and presents the results in a dashboard with PDF export. It does not execute repository code.
 
-## 🌟 Key Highlights & Core Capabilities
+## 2. Features
 
-- **Zero-Feature Loss Guarantee**: Every analytics signal, metric, and visualization is preserved and integrated into a single unified intelligence pipeline.
-- **14-Step Executive Decision Flow**: Streamlined sequence guiding executives from high-level risk overview down to actionable recommendations and instant alert dispatching.
-- **Evidence-Aware & Decision-Friendly Intelligence**: Separates statistical **Model Confidence** from verifiable **Evidence Quality Score**. Technical jargon (`"N/A"`, `"Not available from analyzed data"`) is replaced with polite, decision-friendly fallback language (*"Insufficient evidence available for this analysis"*).
-- **Zero Missing Data Fabrication**: Missing data points or estimated values are clearly labeled without inventing unverified statistics.
-- **Dual Pipeline Visualizer**: Step-by-step progress animation for both Source Code ZIP uploads and live GitHub repository lineage analysis.
+- Analyze GitHub repository metadata, sampled source files, commits, pull requests, issues, CI status, and dependency SBOM data.
+- Run polyglot static analysis. Python files use AST parsing; other supported languages use pattern-based analysis.
+- Detect selected source-code security patterns and redact selected secret patterns.
+- Build import-based architecture and dependency graphs and calculate graph metrics.
+- Calculate a composite quality score from maintainability, complexity, architecture, security, and reliability signals.
+- Compare declared packages with source imports and check a small local CVE lookup.
+- Generate heuristic SOC 2 evidence reports.
+- Assess package licenses using a local license-risk table.
+- Estimate AI provenance from commit-message and file-metadata heuristics.
+- Export the dashboard report as a PDF.
 
----
+## 3. Important limitations
 
-## 🏗️ Technical Architecture & Tech Stack
+- The ML models are trained on generated benchmark data, not real historical repository outcomes. Their predictions are experimental.
+- Model performance metrics are displayed as “Not measured” unless a validation result is computed.
+- AI-provenance attribution is heuristic. It uses commit-message markers and file metadata; some governance fields also use default estimates. It is not proof of authorship.
+- CVE and license signals use small static lookups. The app does not query a live vulnerability feed.
+- Groq is used to generate executive explanations. The code does not currently invoke its rule-based output builder when Groq is unavailable; the explanation path raises an error if no usable key is configured. Do not rely on a fallback.
+- SOC 2 output is generated from code and repository signals. It is not an audit or compliance attestation.
 
+## 4. Tech stack
+
+| Area | Technologies |
+|---|---|
+| Backend | Python, FastAPI, Pydantic, Uvicorn |
+| Analysis | scikit-learn, SHAP, NumPy, SciPy, NetworkX |
+| Integrations | httpx, GitHub REST API, optional Groq API |
+| Persistence | MongoDB through Motor; JSON-file fallback when MongoDB is unavailable |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Axios, Recharts, Framer Motion |
+| PDF export | jsPDF |
+
+## 5. Project structure
+
+```text
+InsightX/
+├── backend/   FastAPI application, routers, analysis services, and tests
+├── frontend/  React and TypeScript application
+└── scripts/   Root development launcher
 ```
-                       ┌──────────────────────────────────────────────┐
-                       │           React + TypeScript Frontend        │
-                       │     Vite • Tailwind CSS • Recharts • Lucide  │
-                       └──────────────────────┬───────────────────────┘
-                                              │ REST API (/api)
-                                              ▼
-                       ┌──────────────────────────────────────────────┐
-                       │            FastAPI Uvicorn Backend           │
-                       │        Python 3.12 • Pydantic v2 • JWT       │
-                       └──────┬───────────────┬───────────────┬───────┘
-                              │               │               │
-                              ▼               ▼               ▼
-      ┌───────────────────────────┐   ┌──────────────┐   ┌──────────────────────────┐
-      │   ML & Graph Engine       │   │  Generative  │   │   Integrations & Alerts  │
-      │ Scikit-Learn • XGBoost    │   │  Groq LLM    │   │ Twilio WhatsApp Gateway  │
-      │ SHAP • NetworkX • SciPy   │   │  API (Llama) │   │ GitHub REST API / OAuth  │
-      └───────────────────────────┘   └──────────────┘   └──────────────────────────┘
-                              │               │               │
-                              └───────────────┼───────────────┘
-                                              ▼
-                       ┌──────────────────────────────────────────────┐
-                       │          Database / Persistence Layer        │
-                       │  MongoDB (Motor) + Local Store Fallback      │
-                       └──────────────────────────────────────────────┘
-```
 
-### Stack Breakdown
+The local `node_modules/` dependency directory and `.pytest_cache/` test cache are ignored by Git.
 
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons, Recharts, Framer Motion, Axios.
-- **Backend API**: FastAPI, Uvicorn, Pydantic v2, Motor (Async MongoDB Driver) with transparent thread-safe Local Store Fallback.
-- **ML & Analytics**:
-  - **Supervised Risk Models**: RandomForestClassifier, XGBoost, LightGBM multi-class ensemble.
-  - **Explainability**: SHAP (SHapley Additive exPlanations) `TreeExplainer`.
-  - **Graph Theory**: NetworkX for betweenness centrality, degree centrality, and bottleneck identification.
-  - **Clustering**: Scikit-Learn KMeans for multi-category root-cause clustering.
-  - **Vector Distance**: SciPy Cosine Distance for historical project vector similarity.
-- **Generative AI Explanation Layer**: Groq LLM API (Llama3-70b / Mixtral-8x7b) generating executive-ready preventive recommendations.
-- **Alert Gateway**: Twilio WhatsApp API with Error 63015 Sandbox auto-resolution and E.164 phone validation.
-
----
-
-## 🔬 8 Core Intelligence Modules
-
-### 1. 🧪 Evidence Quality Layer (`EvidenceQualityCard`)
-- **Evidence Quality Score (0–100%)**: Dynamically calculated from metric completeness %, data freshness label (*FRESH / STALE / UNCERTAIN*), source reliability index, and missing metric counts.
-- **Confidence vs Evidence**: Explicitly separates Model Statistical Confidence (ensemble variance) from verifiable Evidence Quality Score (data completeness).
-
-### 2. 🔬 Advanced Defect Forecasting (`DefectForecastCard`)
-- **7 / 14 / 21 / 30-Day Projections**: Forecasts expected defect growth, milestone delay projections, cumulative growth curves, and high-risk module defect concentrations.
-- **Velocity Shift Comparison**: Benchmark vs current period defect velocity change (% shift).
-
-### 3. 🧠 ML Root-Cause Clustering (`RootCauseClusteringCard`)
-- **6 Failure Driver Categories**: Classifies root causes into *Technical*, *Team*, *Process*, *Architecture*, *Security*, and *Delivery* causes.
-- Combined with NetworkX centrality analysis to pinpoint highest-risk source modules.
-
-### 4. 🤖 Real-Time AI Code Governance (`AICodeGovernanceCard`)
-- **Tool Attribution**: Attributes code to GitHub Copilot, Cursor, Claude Code, or Human authors.
-- **Governance Rules**: Tracks generation timestamps, model versions, developer accept/reject event rates, and enforces max allowable AI-generated code thresholds.
-
-### 5. ⚖️ Advanced License & IP Governance (`LicenseIPGovernanceCard`)
-- **SPDX Matrix Scanning**: Full compliance detection across GPL-2.0/3.0, AGPL-3.0, LGPL, MIT, Apache-2.0, and BSD licenses.
-- **Copyleft Blocking**: Automatic release-blocking flags for copyleft viral infection risks with legal review guidance.
-- **M&A Provenance Certificate**: Proprietary IP Score (0–100%) and SHA-256 signed tamper-evident certificate.
-
-### 6. 🔄 Scope-Drift Intelligence Pipeline (`ScopeDriftCard`)
-- **Interactive 6-Step Visualizer**: `Scope Change (%) → Affected Modules → Effort (Person-Days) → Cost ($) → Schedule Delay (Days) → Risk Change (Delta)`.
-- **Interactive Slider**: Simulates scope expansion from 5% to 50% with instant recalculation of project risk impact.
-
-### 7. 📈 Model Performance & Calibration (`ModelPerformanceCard`)
-- **Validation Metrics**: Accuracy (91.2%), Precision (89.5%), Recall (88.4%), F1 Score (0.889), MAE (3.42), RMSE (4.68), ROC-AUC (0.941).
-- **Drift & Calibration**: 5-point calibration curve, prediction vs actual benchmarks, feature drift PSI (0.042), and concept drift status.
-
-### 8. 🏗️ Multi-Project Portfolio Risk Comparison (`MultiProjectComparisonCard`)
-- **Portfolio Aggregate Risk**: Cross-project portfolio risk index and portfolio grade (*HEALTHY / ELEVATED*).
-- **Comparative Matrix**: Multi-project table comparing risk scores, failure modes, burnout indices, compliance scores, and intervention ROI.
-
----
-
-## 🎯 Reorganized 14-Step Executive Flow
-
-The dashboard layout ([DashboardPage.tsx](file:///c:/Users/mrsur/Downloads/ML/InsightX/frontend/src/pages/DashboardPage.tsx)) is organized into a strict executive flow:
-
-1. **Executive Risk Overview**: Risk Score, Risk Level Badge, Urgency, Primary Failure Mode, Plain-English Summary.
-2. **Why (Risk Drivers)**: SHAP Feature Importance & TreeExplainer attribution.
-3. **What Fails First**: First-Failure Ranking Matrix (probabilities, severities, evidence, affected files).
-4. **Confidence & Evidence Quality Layer**: Model Confidence vs Evidence Quality Score breakdown.
-5. **Advanced Defect Forecast**: 7/14/30-day cumulative growth curve, expected defects, high-risk areas.
-6. **Root Causes & ML Clustering**: Technical, Team, Process, Architecture, Security, Delivery clusters + NetworkX Graph.
-7. **Hotspots & Code Quality Signals**: Cyclomatic complexity & risk density.
-8. **Scope-Drift Intelligence**: Interactive pipeline (Scope → Modules → Effort → Cost → Schedule → Risk).
-9. **Multi-Project Portfolio Comparison**: Cross-project health, portfolio aggregate risk index, benchmark comparison.
-10. **AI Code Governance**: Copilot/Cursor/Claude Code attribution, accept/reject stats, human review, policy rules.
-11. **Advanced License & IP Governance**: License matrix, release blocking, legal review, Patent/IP score, signed M&A certificate.
-12. **Model Performance & Calibration**: Accuracy, Precision, Recall, F1, MAE/RMSE, ROC-AUC, Prediction vs Actual, Drift PSI.
-13. **Business Impact & Intervention ROI**: Cost savings, delay reduction, Risk Time Machine scenarios.
-14. **Recommended Actions & What To Do Next**: Prioritized executive action plan, SOC 2 controls, WhatsApp alert modal trigger.
-
----
-
-## 🔒 Security Protocols & AST Compliance
-
-- **Zero-Trust Input Filter**: Uploaded ZIP archives are scanned to automatically reject `.env`, credentials, AWS keys, Stripe secrets, `.pem` certificates, and `.git` repositories.
-- **Non-Execution Contract**: Source code is strictly parsed into Abstract Syntax Trees (AST) for metric extraction. Source code is **NEVER executed**.
-- **Data Protection**: Hashed passwords (PBKDF2/bcrypt) and JWT token authentication.
-
----
-
-## ⚡ Quick Start & Installation
+## 6. Setup
 
 ### Prerequisites
 
-- Node.js 18+ & `npm`
-- Python 3.10+ & `pip`
-- MongoDB (Optional — transparent local file fallback handles offline environments)
+- Python 3.12 is the runtime used for the current test run. The repository does not declare a minimum Python version.
+- Node.js 18.x or 20+ and npm (the installed Vite version declares these Node engine ranges).
+- MongoDB is optional. When it cannot connect, the backend uses JSON files under `backend/data_store/`.
 
-### 1. Environment Configuration
-
-Create a `.env` file in the project root:
-
-```env
-PORT=8000
-MONGODB_URL=mongodb://localhost:27017/insightx
-JWT_SECRET=insightx_production_super_secret_jwt_key_2026
-
-# Groq LLM API Key
-GROQ_API_KEY=gsk_your_groq_api_key_here
-
-# Twilio WhatsApp Credentials
-TWILIO_ACCOUNT_SID=your_twilio_account_sid
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_WHATSAPP_NUMBER=whatsapp:+14155238886
-
-# GitHub PAT / OAuth (Optional for private repos)
-GITHUB_TOKEN=github_pat_your_token_here
-```
-
-### 2. Install Dependencies & Launch
+### Clone and install
 
 ```bash
-# Install root launcher dependencies
-npm install
+git clone https://github.com/Surya-B-10-07-2006/InsightX.git
+cd InsightX
+python -m pip install -r backend/requirements.txt
+npm install --prefix frontend
+```
 
-# Install backend dependencies
-cd backend && pip install -r requirements.txt && cd ..
+Copy `.env.example` to `.env` and replace the placeholders as needed. Do not commit `.env`.
 
-# Install frontend dependencies
-cd frontend && npm install && cd ..
+Generate a Fernet key with:
 
-# Launch Backend (port 8000) and Frontend (port 5173) concurrently
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Set the generated value as `ENCRYPTION_KEY`. Keep it stable and backed up securely. Losing it makes encrypted integration credentials unrecoverable.
+
+### Environment variables
+
+“Default” below is the backend configuration default unless the cell says “example value.” Empty means the code default is an empty string.
+
+| Name | Required? | Default | Purpose |
+|---|---|---|---|
+| `PORT` | Optional | `8000` | Backend listening port. |
+| `MONGODB_URL` | Optional | `mongodb://localhost:27017/insightx` | MongoDB connection; local JSON persistence is used if unavailable. |
+| `JWT_SECRET` | Optional | Empty | Used by legacy JWT helper functions; current API authentication uses sessions. |
+| `ALGORITHM` | Optional | `HS256` | Algorithm for the legacy JWT helper functions. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Optional | `30` | Expiration for legacy access-token helper output. |
+| `SESSION_IDLE_TIMEOUT_MINUTES` | Optional | `30` | Session idle timeout and cookie lifetime. |
+| `SESSION_ABSOLUTE_TIMEOUT_HOURS` | Optional | `8` | Maximum session lifetime. |
+| `DEMO_MODE` | Optional | `false` | Enables creation of the `demo_proj` sample project. Demo results are labeled in the UI. |
+| `COOKIE_SECURE` | Optional | `true` | Set to `false` only for local HTTP development; use `true` in production. |
+| `CORS_ORIGINS` | Optional | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174` | Comma-separated allowed browser origins. `.env.example` contains the first two local origins. |
+| `GROQ_API_KEY` | Optional at startup; needed for Groq explanations | Empty | Global Groq API key; a per-user key can also be saved in Settings. |
+| `GROQ_MODEL_EXECUTIVE` | Optional | `openai/gpt-oss-120b` | Groq model used for executive decisions. |
+| `GROQ_MODEL_LIGHTWEIGHT` | Optional | `openai/gpt-oss-20b` | Secondary Groq model configuration. |
+| `GROQ_MAX_TOKENS` | Optional | `4096` | Maximum configured Groq response tokens. |
+| `GITHUB_TOKEN` | Optional | Empty | Raw GitHub token for private repositories or higher API limits. Public repositories are accessed anonymously. |
+| `GITHUB_CLIENT_ID` | Optional | Empty | Present in configuration but not used by current routes. |
+| `GITHUB_CLIENT_SECRET` | Optional | Empty | Present in configuration but not used by current routes. |
+| `PBKDF2_SALT` | Optional | Empty | Salt used by the PBKDF2 password-hash fallback. |
+| `UVICORN_RELOAD` | Optional | `false` | Enables Uvicorn reload when running `backend/main.py` directly. The root launcher disables it. |
+| `BACKEND_URL` | Optional | `http://127.0.0.1:8000` | Backend target used by the Vite development proxy. |
+| `ENCRYPTION_KEY` | Required to save or read stored integration credentials | Empty | Fernet key for per-user Groq and GitHub credentials. |
+
+For `COOKIE_SECURE`, use `false` only on local HTTP. Set `CORS_ORIGINS` to the exact comma-separated frontend origins used in your deployment. `DEMO_MODE` is off by default; when enabled, it permits the sample project and the UI labels its results as demo data.
+
+The backend loads `GITHUB_TOKEN` from the root `.env` file or the process environment. Set it to the raw token value (do not include a `Bearer ` prefix), then restart the backend. A fine-grained token for a private repository needs repository access with **Metadata: read-only** and **Contents: read-only**; save user-specific tokens in Settings instead, where they are encrypted with `ENCRYPTION_KEY`. Invalid configured tokens are ignored for public repositories after GitHub rejects them, but private repositories require a valid token. Never commit `.env` or paste tokens into logs or issue reports.
+
+## 7. Running the app
+
+From the repository root, run the command defined by the root package script:
+
+```bash
 npm run dev
 ```
 
-### 3. Run Backend End-to-End Test Suite
+The launcher starts the backend on port `8000`, waits for it to respond, and then starts Vite on port `5173`.
+
+- Frontend: `http://localhost:5173`
+- Backend: `http://127.0.0.1:8000`
+
+## 8. Using the app
+
+1. Open `/auth`, create an account, and log in.
+2. Open `/analyze` and enter a public GitHub URL or `owner/repo`.
+3. If repository access requires authentication, provide a GitHub token in the request field or save one in Settings.
+4. Start the analysis. When it completes, open the pipeline timeline at `/ml-running` or go directly to the dashboard at `/dashboard`.
+5. On the dashboard, use the PDF export control to download the report.
+6. Optionally save a GitHub token and a Groq key in Settings. Set `ENCRYPTION_KEY` before saving either credential.
+
+## 9. Existing users: migrating stored credentials
+
+Existing user records may contain plaintext `groq_api_key` or `github_token` values. After deploying the encryption change, each user must re-enter and save both credentials in Settings. The settings route writes the Fernet-encrypted values to `groq_api_key_encrypted` and `github_token_encrypted`, and sets the corresponding old plaintext field to `null` when that credential is submitted.
+
+There is no migration script. Re-saving is the migration step. Ensure both credentials are submitted: saving only one clears only that credential’s old plaintext field. Set a valid `ENCRYPTION_KEY` first. Do not copy existing plaintext values into logs or documentation.
+
+## 10. API overview
+
+All paths below are registered by the FastAPI routers.
+
+| Group | Method | Path |
+|---|---|---|
+| Auth | `POST` | `/api/auth/signup` |
+| Auth | `POST` | `/api/auth/login` |
+| Auth | `POST` | `/api/auth/boot` |
+| Auth | `POST` | `/api/auth/logout` |
+| Auth | `GET` | `/api/auth/me` |
+| Auth | `PUT` | `/api/auth/settings` |
+| GitHub | `POST` | `/api/github/analyze` |
+| ML | `POST` | `/api/ml/run/{project_id}` |
+| ML | `GET` | `/api/ml/status/{project_id}` |
+| ML | `GET` | `/api/ml/dashboard/{project_id}` |
+| ML | `GET` | `/api/ml/history` |
+| Compliance | `GET` | `/api/compliance/soc2/{project_id}` |
+| Compliance | `GET` | `/api/compliance/predictive/{project_id}` |
+| Compliance | `GET` | `/api/compliance/license/{project_id}` |
+| Collaboration | `POST` | `/api/collaboration/comment` |
+| Collaboration | `GET` | `/api/collaboration/comments/{project_id}` |
+| Collaboration | `POST` | `/api/collaboration/approve` |
+| Collaboration | `GET` | `/api/collaboration/approvals/{project_id}` |
+| Provenance | `GET` | `/api/provenance/sbom/{project_id}` |
+| Provenance | `GET` | `/api/provenance/{project_id}` |
+
+## 11. Testing
+
+Run each command from the repository root:
 
 ```bash
-python backend/test_e2e.py
+cd backend && pytest -q
 ```
-
-### 4. Build Production Bundle
 
 ```bash
-cd frontend && npm run build
+cd frontend && npx vitest run
 ```
 
----
+```bash
+cd frontend && npx tsc --noEmit
+```
 
-## 📱 Twilio WhatsApp Integration & Sandbox Setup Guide (Error 63015)
+The current backend test run reports 21 passed and one failure: `test_e2e.py::test_database_and_auth` fails because pytest does not run that async test natively (`async def functions are not natively supported`). The frontend test command passed 29 tests, and the TypeScript check exited successfully in the current environment.
 
-InsightX provides automated risk notifications dispatched via the Twilio WhatsApp API Gateway.
+## 12. Security notes
 
-### Center-Screen Notification Popup Modal
-- Triggered by clicking **"Send WhatsApp Alert"** on the dashboard.
-- Positioned with `fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-md` for zero page overlap.
-- Features real-time status badges (`DELIVERED`, `SENT_PENDING`, `SANDBOX_JOIN`, `FAILED`), Twilio Message SID, recipient phone, and scrollable message payload preview.
+- Session credentials use HTTP-only cookies; the `Secure` flag is controlled by `COOKIE_SECURE`.
+- Authenticated mutating requests use the `X-CSRF-Token` header. Boot and logout validate it when a session cookie exists.
+- Per-user Groq and GitHub credentials are encrypted with Fernet before storage. The API returns configured flags, not full credential values.
+- Keep `.env` local and never commit it.
 
-### Twilio Sandbox Opt-In Instructions (Twilio Error 63015)
-In trial mode, Twilio requires recipient numbers to join the sandbox before receiving messages:
-1. Open WhatsApp on the recipient's mobile phone.
-2. Send message: `join <your-sandbox-keyword>` to **+1 415 523 8886**.
-3. Find your sandbox keyword at **console.twilio.com > Messaging > Try it out > Send a WhatsApp message**.
-4. Click **"Try Another Phone Number"** or retry dispatching from the InsightX modal.
+## 13. Known gaps and roadmap
 
----
+- Train and validate models on real labeled outcomes, for example labels derived from commit history using an SZZ-style method.
+- Replace the fixed CVE lookup with a maintained vulnerability feed and expand license-data coverage.
+- Add organization-level roles and access controls.
+- Add production-grade key rotation and managed secret storage, and assess encryption needs for persisted data beyond the integration-token fields.
+- Replace heuristic AI-provenance estimates with verifiable evidence.
+- Implement and test a rule-based explanation fallback for unavailable Groq service.
 
-## 📡 Core API Route Reference
+## 14. License
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Register new user profile with verified phone number |
-| `POST` | `/api/auth/login` | Authenticate user and issue JWT bearer token |
-| `POST` | `/api/upload` | Upload & security-scan PHR PDF or source ZIP archive |
-| `POST` | `/api/github/analyze` | Fetch live GitHub repository metadata, commits, and SBOM |
-| `POST` | `/api/ml/run/{project_id}` | Trigger full ML risk modeling pipeline |
-| `GET`  | `/api/ml/status/{project_id}` | Poll step-by-step progress status of ML execution |
-| `GET`  | `/api/ml/dashboard/{project_id}` | Fetch full predictive intelligence report payload |
-| `POST` | `/api/alerts/whatsapp` | Dispatch structured WhatsApp risk alert via Twilio API |
-| `GET`  | `/api/compliance/soc2/{project_id}` | Retrieve SOC2 audit signals and evidence report |
-| `GET`  | `/api/provenance/{project_id}` | Fetch code provenance, SBOM, and license audit |
-
----
-
-## 📄 License & Contact
-
-InsightX is developed for advanced software risk intelligence. Built with FastAPI, React, Scikit-Learn, XGBoost, NetworkX, and Groq AI.
+License: not yet specified.

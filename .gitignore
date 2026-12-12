@@ -11,6 +11,7 @@ yarn-error.log*
 
 # Python
 __pycache__/
+.pytest_cache/
 *.py[cod]
 .venv/
 venv/
@@ -19,6 +20,10 @@ env/
 # Build
 dist/
 build/
+data_store/
+*.pkl
+*.joblib
+*.timestamp-*.mjs
 
 # IDE
 .vscode/

@@ -2,7 +2,7 @@ import hashlib
 import datetime
 import logging
 from fastapi import APIRouter, HTTPException, Depends
-from routers.auth import get_current_user_id
+from routers.auth import get_current_user_id, require_project_owner
 from database import db_manager
 from services.compliance_service import (
     generate_soc2_evidence,
@@ -18,6 +18,7 @@ _FRESHNESS_HOURS = 24
 
 @router.get("/soc2/{project_id}")
 async def get_soc2_report(project_id: str, user_id: str = Depends(get_current_user_id)):
+    await require_project_owner(project_id, user_id)
     """Return SOC 2 evidence report for a project, regenerating if stale (>24h)."""
     preds_col = db_manager.get_collection("predictions")
     pred = await preds_col.find_one({"project_id": project_id})
@@ -55,6 +56,7 @@ async def get_soc2_report(project_id: str, user_id: str = Depends(get_current_us
 
 @router.get("/predictive/{project_id}")
 async def get_predictive_compliance(project_id: str, user_id: str = Depends(get_current_user_id)):
+    await require_project_owner(project_id, user_id)
     preds_col = db_manager.get_collection("predictions")
     pred = await preds_col.find_one({"project_id": project_id})
     if not pred:
@@ -69,6 +71,7 @@ async def get_predictive_compliance(project_id: str, user_id: str = Depends(get_
 
 @router.get("/license/{project_id}")
 async def get_license_report(project_id: str, user_id: str = Depends(get_current_user_id)):
+    await require_project_owner(project_id, user_id)
     preds_col = db_manager.get_collection("predictions")
     pred = await preds_col.find_one({"project_id": project_id})
     if not pred:

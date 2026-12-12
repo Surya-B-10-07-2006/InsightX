@@ -6,8 +6,9 @@ from pydantic import BaseModel, field_validator
 from typing import Optional
 from routers.auth import get_current_user_id
 from database import db_manager
-from services.github_service import analyze_github_repo
+from services.github_service import GitHubAPIError, analyze_github_repo
 from services.pipeline_service import pipeline_service
+from security import SecretEncryptionError, decrypt_secret
 
 logger = logging.getLogger("InsightX.GitHubRouter")
 router = APIRouter(prefix="/api/github", tags=["GitHub Repository Analysis"])
@@ -28,11 +29,24 @@ class GitHubAnalyzeRequest(BaseModel):
 
 @router.post("/analyze")
 async def analyze_repository(req: GitHubAnalyzeRequest, user_id: str = Depends(get_current_user_id)):
+    user = await db_manager.get_collection("users").find_one({"id": user_id})
     try:
-        github_data = await analyze_github_repo(req.repo_url, req.github_token)
-    except Exception as e:
-        logger.error(f"GitHub analysis error: {e}", exc_info=True)
-        raise HTTPException(status_code=502, detail=f"GitHub API error: {str(e)}")
+        github_token = req.github_token or decrypt_secret(
+            (user or {}).get("github_token_encrypted")
+        )
+        groq_api_key = decrypt_secret((user or {}).get("groq_api_key_encrypted"))
+    except SecretEncryptionError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    try:
+        github_data = await analyze_github_repo(req.repo_url, github_token)
+    except GitHubAPIError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.detail) from error
+    except Exception:
+        logger.exception("Unexpected GitHub analysis failure")
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to reach GitHub API while analyzing this repository.",
+        ) from None
 
     if "error" in github_data:
         raise HTTPException(status_code=400, detail=github_data["error"])
@@ -80,7 +94,7 @@ async def analyze_repository(req: GitHubAnalyzeRequest, user_id: str = Depends(g
     github_summary = {
         "owner": github_data.get("owner", ""),
         "repo": github_data.get("repo", ""),
-        "language": github_data.get("language", "Unknown"),
+        "language": metrics.get("language") or metrics.get("primary_language") or github_data.get("language", "Unknown"),
         "stars": github_data.get("stars", 0),
         "forks": github_data.get("forks", 0),
         "open_prs": github_data.get("open_prs", 0),
@@ -104,7 +118,8 @@ async def analyze_repository(req: GitHubAnalyzeRequest, user_id: str = Depends(g
         declared_packages=sbom_packages,
         github_summary=github_summary,
         historical_projects=db_hist_filtered,
-        base_metrics_override=metrics
+        base_metrics_override=metrics,
+        groq_api_key=groq_api_key,
     )
 
     await preds_col.insert_one(prediction_doc)
@@ -112,7 +127,7 @@ async def analyze_repository(req: GitHubAnalyzeRequest, user_id: str = Depends(g
     return {
         "project_id": project_id,
         "repo": project_name,
-        "language": github_data.get("language", "Unknown"),
+        "language": metrics.get("language") or metrics.get("primary_language") or github_data.get("language", "Unknown"),
         "risk_score": prediction_doc["ml_results"]["overall_risk_score"],
         "primary_failure": prediction_doc["ml_results"]["primary_failure_type"],
         "quality_fusion_grade": prediction_doc["quality_fusion"]["grade"],

@@ -44,6 +44,25 @@ def _integrity_hash(data: Dict[str, Any]) -> str:
     return hashlib.sha256(serialized).hexdigest()
 
 
+def count_control_results(evidence_items: List[Dict[str, Any]]) -> Dict[str, int]:
+    """Count control statuses once and use the same result for the report and score."""
+    counts = {
+        "pass_count": 0,
+        "fail_count": 0,
+        "needs_review_count": 0,
+    }
+    for item in evidence_items:
+        status = str(item.get("status", "")).upper()
+        if status == "PASS":
+            counts["pass_count"] += 1
+        elif status == "FAIL":
+            counts["fail_count"] += 1
+        elif status == "NEEDS_REVIEW":
+            counts["needs_review_count"] += 1
+    counts["total_count"] = len(evidence_items)
+    return counts
+
+
 def generate_soc2_evidence(project_data: Dict[str, Any], prediction_data: Dict[str, Any]) -> Dict[str, Any]:
     """Generate SOC 2 compliance evidence report from project and ML prediction data."""
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -108,10 +127,14 @@ def generate_soc2_evidence(project_data: Dict[str, Any], prediction_data: Dict[s
             "collected_at": now.isoformat(),
         })
 
-    pass_count = sum(1 for e in evidence_items if e["status"] == "PASS")
-    fail_count = sum(1 for e in evidence_items if e["status"] == "FAIL")
-    review_count = sum(1 for e in evidence_items if e["status"] == "NEEDS_REVIEW")
-    compliance_score = round((pass_count / len(evidence_items)) * 100, 1)
+    control_counts = count_control_results(evidence_items)
+    pass_count = control_counts["pass_count"]
+    fail_count = control_counts["fail_count"]
+    review_count = control_counts["needs_review_count"]
+    compliance_score = round(
+        (pass_count / control_counts["total_count"]) * 100,
+        1,
+    ) if control_counts["total_count"] else 0.0
 
     report = {
         "report_id": hashlib.md5(f"{project_data.get('id','')}{now.isoformat()}".encode()).hexdigest()[:12],
@@ -123,6 +146,7 @@ def generate_soc2_evidence(project_data: Dict[str, Any], prediction_data: Dict[s
         "pass_count": pass_count,
         "fail_count": fail_count,
         "needs_review_count": review_count,
+        "control_status_counts": control_counts,
         "overall_status": "COMPLIANT" if fail_count == 0 and compliance_score >= 70 else "NON_COMPLIANT" if fail_count > 0 else "PARTIAL",
         "evidence_items": evidence_items,
         "freshness_hours": 0,

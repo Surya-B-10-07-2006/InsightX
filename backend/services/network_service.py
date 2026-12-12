@@ -1,6 +1,7 @@
 import os
 import networkx as nx
 from typing import Dict, Any, List
+from constants import is_reportable_source_file
 
 class NetworkXGraphService:
     """Builds structural module dependency graphs strictly from actual detected files and import statements."""
@@ -28,7 +29,10 @@ class NetworkXGraphService:
             }
 
         # Use actual detected file names ONLY
-        actual_files = file_tree if file_tree else [f.get("file") for f in parsed_files if f.get("file")]
+        actual_files = [
+            f for f in (file_tree if file_tree else [f.get("file") for f in parsed_files if f.get("file")])
+            if is_reportable_source_file(f)
+        ]
 
         # Add actual nodes with their calculated risk metadata
         for fname in actual_files:

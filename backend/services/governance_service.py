@@ -3,6 +3,7 @@ import math
 import hashlib
 import datetime
 from typing import Dict, Any, List, Optional
+from constants import TEAM_OWNERSHIP_BUS_FACTOR_THRESHOLD
 
 class GovernanceService:
     """Unified Governance, Policy, AI Provenance, Auto-Triage, and Verified Fix Engine."""
@@ -130,7 +131,7 @@ class GovernanceService:
 
         # K-Anonymized Team Cohorts (No individual surveillance / developer telemetry)
         anonymized_cohorts = [
-            {"cohort_role": "Core Maintainers (Anonymized)", "member_count": bus_factor, "ownership_share_pct": round((running_sum / total_commits) * 100, 1), "burnout_exposure": "HIGH" if bus_factor <= 2 else "MODERATE"},
+            {"cohort_role": "Core Maintainers (Anonymized)", "member_count": bus_factor, "ownership_share_pct": round((running_sum / total_commits) * 100, 1), "burnout_exposure": "HIGH" if bus_factor <= TEAM_OWNERSHIP_BUS_FACTOR_THRESHOLD else "MODERATE"},
             {"cohort_role": "Active Collaborators", "member_count": max(1, num_contributors - bus_factor), "ownership_share_pct": round(max(0.0, 100.0 - (running_sum / total_commits) * 100), 1), "burnout_exposure": "LOW"}
         ]
 
@@ -210,9 +211,9 @@ class GovernanceService:
             },
             {
                 "rule_id": "PAC-006",
-                "title": "Single Point of Failure (Bus Factor >= 2)",
+                "title": f"Single Point of Failure (Bus Factor >= {TEAM_OWNERSHIP_BUS_FACTOR_THRESHOLD})",
                 "category": "Team Resilience",
-                "threshold": "Bus Factor >= 2",
+                "threshold": f"Bus Factor >= {TEAM_OWNERSHIP_BUS_FACTOR_THRESHOLD}",
                 "actual_value": "Calculated via Team Resilience Index",
                 "status": "PASS" if float(metrics.get("lines_of_code", 0)) > 0 else "WARN",
                 "severity": "MEDIUM",

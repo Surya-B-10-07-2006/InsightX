@@ -1,15 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Phone, Key, ShieldCheck, History, AlertTriangle, CheckCircle2, Loader2, Github, Zap } from 'lucide-react';
+import { Settings, ShieldCheck, History, CheckCircle2, Loader2, Github, Zap } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export const SettingsPage: React.FC = () => {
   const { user, updateUser } = useAuth();
 
-  const [phoneNumber, setPhoneNumber] = useState<string>(user?.phone_number || '');
   const [groqKey, setGroqKey] = useState<string>('');
-  const [twilioSid, setTwilioSid] = useState<string>('');
-  const [twilioToken, setTwilioToken] = useState<string>('');
   const [githubToken, setGithubToken] = useState<string>('');
   
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -17,10 +14,6 @@ export const SettingsPage: React.FC = () => {
   const [history, setHistory] = useState<any[]>([]);
 
   useEffect(() => {
-    if (user?.phone_number) {
-      setPhoneNumber(user.phone_number);
-    }
-
     const fetchHistory = async () => {
       try {
         const res = await api.get('/ml/history');
@@ -40,14 +33,11 @@ export const SettingsPage: React.FC = () => {
 
     try {
       const res = await api.put('/auth/settings', {
-        phone_number: phoneNumber,
         groq_api_key: groqKey || undefined,
-        twilio_account_sid: twilioSid || undefined,
-        twilio_auth_token: twilioToken || undefined,
         github_token: githubToken || undefined
       });
       updateUser(res.data.user);
-      setSuccessMsg('Settings and WhatsApp phone number successfully updated in MongoDB!');
+      setSuccessMsg('Settings successfully updated.');
     } catch (err: any) {
       console.error(err);
     } finally {
@@ -65,14 +55,14 @@ export const SettingsPage: React.FC = () => {
           <span>Platform & User Settings</span>
         </h1>
         <p className="text-sm text-slate-400">
-          Manage your verified WhatsApp phone number, Groq/Twilio credentials, appearance themes, and past project history.
+          Manage your Groq and GitHub credentials, appearance themes, and past project history.
         </p>
       </div>
 
-      {/* Profile & WhatsApp Settings Form */}
+      {/* Profile & Integration Settings Form */}
       <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 flex flex-col gap-6 shadow-xl">
         <h3 className="text-base font-bold text-slate-100 border-b border-slate-800 pb-3">
-          User Profile & WhatsApp Configuration
+          User Profile & Integration Configuration
         </h3>
 
         {successMsg && (
@@ -104,26 +94,7 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-semibold settings-label">
-              Verified WhatsApp Phone Number
-            </label>
-            <div className="relative">
-              <Phone className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-              <input
-                type="text"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                placeholder="+14155552671"
-                className="settings-input w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm focus:border-cyan-500 focus:outline-none"
-              />
-            </div>
-            <span className="text-[11px] settings-hint">
-              Used as default recipient for Twilio WhatsApp risk alerts.
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold settings-label">Groq API Key (Optional)</label>
               <input
@@ -131,28 +102,6 @@ export const SettingsPage: React.FC = () => {
                 value={groqKey}
                 onChange={(e) => setGroqKey(e.target.value)}
                 placeholder="gsk_..."
-                className="settings-input w-full rounded-xl border py-2.5 px-4 text-sm focus:border-cyan-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold settings-label">Twilio Account SID (Optional)</label>
-              <input
-                type="password"
-                value={twilioSid}
-                onChange={(e) => setTwilioSid(e.target.value)}
-                placeholder="AC..."
-                className="settings-input w-full rounded-xl border py-2.5 px-4 text-sm focus:border-cyan-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold settings-label">Twilio Auth Token (Optional)</label>
-              <input
-                type="password"
-                value={twilioToken}
-                onChange={(e) => setTwilioToken(e.target.value)}
-                placeholder="Token..."
                 className="settings-input w-full rounded-xl border py-2.5 px-4 text-sm focus:border-cyan-500 focus:outline-none"
               />
             </div>
@@ -196,7 +145,7 @@ export const SettingsPage: React.FC = () => {
           {[
             { label: 'Projects Analyzed', value: history.length, color: 'text-cyan-400' },
             { label: 'Groq API Calls', value: history.length > 0 ? history.length : 0, color: 'text-purple-400' },
-            { label: 'WhatsApp Alerts Sent', value: '—', color: 'text-emerald-400' },
+            { label: 'GitHub Repositories Analyzed', value: history.length, color: 'text-emerald-400' },
           ].map(({ label, value, color }) => (
             <div key={label} className="rounded-xl border border-slate-800 bg-slate-950 p-4 flex flex-col gap-1">
               <span className="text-[10px] text-slate-500 font-mono uppercase">{label}</span>
@@ -205,7 +154,7 @@ export const SettingsPage: React.FC = () => {
           ))}
         </div>
         <p className="text-[11px] text-slate-500">
-          Groq free tier: 14,400 requests/day. Twilio trial: 1 verified number. GitHub API: 5,000 req/hr with token.
+          GitHub API: 5,000 requests/hour with a token.
         </p>
       </div>
 

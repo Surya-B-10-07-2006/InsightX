@@ -1,13 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
-import { api } from '../services/api';
+import { api, clearClientAuth, setCsrfToken } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (token: string, user: User) => void;
+  login: (csrfToken: string, user: User) => void;
   logout: () => void;
   updateUser: (user: User) => void;
 }
@@ -15,54 +14,62 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('insightx_user');
-    return saved ? JSON.parse(saved) : null;
-  });
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('insightx_token'));
+  const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    const checkAuth = async () => {
-      if (token) {
-        try {
-          const res = await api.get('/auth/me');
-          setUser(res.data);
-          localStorage.setItem('insightx_user', JSON.stringify(res.data));
-        } catch (err: any) {
-          const status = err?.response?.status;
-          // Only clear session on explicit auth rejection — not on 500s or network errors
-          if (status === 401 || status === 403) {
-            logout();
-          } else {
-            console.error('Token verification failed:', err);
-          }
-        }
-      } else {
-        setUser(null);
-      }
+    const resetOnOpen = async () => {
+      const previousCsrfToken = sessionStorage.getItem('insightx_csrf');
+      clearClientAuth();
+      setUser(null);
+      setCsrfToken(previousCsrfToken);
+      try { await api.post('/auth/boot'); } catch { /* an unavailable backend cannot authenticate this page */ }
+      setCsrfToken(null);
       setIsLoading(false);
     };
 
-    checkAuth();
-  }, [token]);
+    resetOnOpen();
+    const handleUnauthorized = () => logout(false);
+    window.addEventListener('insightx:unauthorized', handleUnauthorized);
+    const channel = 'BroadcastChannel' in window ? new BroadcastChannel('insightx-auth') : null;
+    channel?.addEventListener('message', handleUnauthorized);
+    return () => { window.removeEventListener('insightx:unauthorized', handleUnauthorized); channel?.close(); };
+  }, []);
 
-  const login = (newToken: string, newUser: User) => {
-    localStorage.setItem('insightx_token', newToken);
-    localStorage.setItem('insightx_user', JSON.stringify(newUser));
-    setToken(newToken);
+  const login = (newCsrfToken: string, newUser: User) => {
+    setCsrfToken(newCsrfToken);
     setUser(newUser);
   };
 
-  const logout = () => {
-    localStorage.removeItem('insightx_token');
-    localStorage.removeItem('insightx_user');
-    setToken(null);
+  useEffect(() => {
+    if (!user) return;
+    let timeout: number;
+    const expire = () => { timeout = window.setTimeout(() => logout(), 30 * 60 * 1000); };
+    const reset = () => { window.clearTimeout(timeout); expire(); };
+    ['pointerdown', 'keydown', 'touchstart'].forEach((event) => window.addEventListener(event, reset));
+    expire();
+    return () => {
+      window.clearTimeout(timeout);
+      ['pointerdown', 'keydown', 'touchstart'].forEach((event) => window.removeEventListener(event, reset));
+    };
+  }, [user]);
+
+  const logout = (broadcast = true) => {
+    void api.post('/auth/logout', {}, {
+      headers: { 'X-CSRF-Token': sessionStorage.getItem('insightx_csrf') || '' },
+    }).catch(() => undefined);
+    clearClientAuth();
+    setCsrfToken(null);
     setUser(null);
+    if (broadcast && 'BroadcastChannel' in window) {
+      const channel = new BroadcastChannel('insightx-auth');
+      channel.postMessage('logout');
+      channel.close();
+    }
+    if (window.location.pathname !== '/auth') window.location.replace('/auth');
   };
 
   const updateUser = (updatedUser: User) => {
-    localStorage.setItem('insightx_user', JSON.stringify(updatedUser));
     setUser(updatedUser);
   };
 
@@ -70,8 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
-        token,
-        isAuthenticated: !!token && !!user,
+        isAuthenticated: !!user,
         isLoading,
         login,
         logout,

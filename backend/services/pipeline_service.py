@@ -1,4 +1,5 @@
 import time
+import os
 import math
 import logging
 from datetime import datetime, timezone
@@ -16,11 +17,17 @@ from services.similarity_service import ProjectSimilarityService
 from services.compliance_service import generate_soc2_evidence, assess_predictive_compliance, analyze_license_compliance
 from services.provenance_service import analyze_code_provenance
 from services.llm_service import GroqExplanationService
+from constants import is_reportable_source_file
 
 logger = logging.getLogger("InsightX.Pipeline")
 
+
+def _is_positive_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+
+
 class UnifiedAnalysisPipeline:
-    """Single master analysis pipeline powering Dashboard, PDF, and WhatsApp outputs."""
+    """Single master analysis pipeline powering the project dashboard."""
 
     @staticmethod
     def run_pipeline(
@@ -35,6 +42,7 @@ class UnifiedAnalysisPipeline:
         github_summary: Optional[Dict[str, Any]] = None,
         historical_projects: Optional[List[Dict[str, Any]]] = None,
         base_metrics_override: Optional[Dict[str, Any]] = None,
+        groq_api_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         start_time = time.time()
         commits_list = commits or []
@@ -45,6 +53,10 @@ class UnifiedAnalysisPipeline:
         # Step 1: Polyglot Parsing & AST Metric Feature Extraction
         # ---------------------------------------------------------------------
         parsed_files: List[Dict[str, Any]] = []
+        raw_files_with_content = [
+            item for item in raw_files_with_content
+            if is_reportable_source_file(item.get("file"))
+        ]
         for item in raw_files_with_content:
             f_path = item.get("file", "")
             f_content = item.get("content", "")
@@ -102,7 +114,11 @@ class UnifiedAnalysisPipeline:
             "primary_language": mesh_summary["primary_language"]
         }
         if base_metrics_override:
-            metrics.update({k: v for k, v in base_metrics_override.items() if v is not None and float(v or 0) > 0})
+            metrics.update({
+                k: v
+                for k, v in base_metrics_override.items()
+                if v is not None and (_is_positive_number(v) or isinstance(v, str))
+            })
 
         hotspots = sorted(parsed_files, key=lambda x: x.get("risk_score", 0), reverse=True)[:8]
 
@@ -189,6 +205,7 @@ class UnifiedAnalysisPipeline:
             github_summary=github_summary,
             source_type=source_type,
             sast_findings=sast_data.get("findings", []),
+            api_key=groq_api_key,
         )
 
         total_duration = round((time.time() - start_time) * 1000, 1)

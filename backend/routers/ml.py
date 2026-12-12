@@ -2,9 +2,11 @@ import time
 import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
-from routers.auth import get_current_user_id
+from routers.auth import get_current_user_id, require_project_owner
 from database import db_manager
+from config import settings
 from services.pipeline_service import pipeline_service
+from security import SecretEncryptionError, decrypt_secret
 
 logger = logging.getLogger("InsightX.MLRouter")
 
@@ -54,16 +56,21 @@ class DatabaseManager:
 async def _get_or_create_project(project_id: str, user_id: str):
     projects_col = db_manager.get_collection("projects")
     project = await projects_col.find_one({"id": project_id})
-    if project:
+    if project and project.get("user_id") == user_id:
         return project
+    if project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if project_id != "demo_proj" or not settings.DEMO_MODE:
+        raise HTTPException(status_code=404, detail="Project not found.")
 
     demo_doc = {
         "id": project_id,
         "_id": project_id,
         "user_id": user_id,
+        "is_demo": True,
         "name": "InsightX Risk Intelligence Platform" if project_id == "demo_proj" else f"Project {project_id[:8]}",
-        "filename": "insightx_production_core.zip",
-        "source_type": "PROJECT_ZIP",
+        "filename": "github.com/insightx/production-core",
+        "source_type": "GITHUB_REPO",
         "upload_time": datetime.now(timezone.utc).isoformat(),
         "raw_files_with_content": [
             {"file": "src/core/engine.py", "content": SAMPLE_CORE_CODE},
@@ -92,8 +99,6 @@ async def run_ml_pipeline(project_id: str, user_id: str = Depends(get_current_us
     project = await _get_or_create_project(project_id, user_id)
 
     raw_files = project.get("raw_files_with_content") or []
-    if not raw_files and project.get("parsed_files"):
-        raw_files = [{"file": f.get("file", "src/main.py"), "content": SAMPLE_CORE_CODE} for f in project.get("parsed_files", [])]
 
     # Initialize execution tracker
     _execution_status[project_id] = {
@@ -119,6 +124,11 @@ async def run_ml_pipeline(project_id: str, user_id: str = Depends(get_current_us
     _execution_status[project_id]["progress_pct"] = 60
 
     # Master pipeline execution
+    user = await db_manager.get_collection("users").find_one({"id": user_id})
+    try:
+        groq_api_key = decrypt_secret((user or {}).get("groq_api_key_encrypted"))
+    except SecretEncryptionError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     prediction_doc = pipeline_service.run_pipeline(
         project_id=project_id,
         user_id=user_id,
@@ -130,7 +140,8 @@ async def run_ml_pipeline(project_id: str, user_id: str = Depends(get_current_us
         declared_packages=project.get("declared_packages") or project.get("sbom_packages") or [],
         github_summary=project.get("github_data", {}).get("github_summary") if project.get("source_type") == "GITHUB_REPO" else None,
         historical_projects=db_hist_filtered,
-        base_metrics_override=project.get("metrics")
+        base_metrics_override=project.get("metrics"),
+        groq_api_key=groq_api_key,
     )
 
     _execution_status[project_id]["steps"][2]["status"] = "COMPLETED"
@@ -144,8 +155,18 @@ async def run_ml_pipeline(project_id: str, user_id: str = Depends(get_current_us
     _execution_status[project_id]["current_step"] = "Analysis Finished"
     _execution_status[project_id]["total_duration_ms"] = prediction_doc["total_duration_ms"]
 
-    # Save complete prediction document in MongoDB predictions collection
-    await preds_col.replace_one({"project_id": project_id}, prediction_doc, upsert=True)
+    existing_prediction = await preds_col.find_one({"project_id": project_id})
+    if existing_prediction:
+        update_data = {
+            key: value
+            for key, value in prediction_doc.items()
+            if key not in {"id", "_id"}
+        }
+        await preds_col.update_one(
+            {"project_id": project_id}, {"$set": update_data}
+        )
+    else:
+        await preds_col.insert_one(prediction_doc)
 
     return {
         "status": "COMPLETED",
@@ -159,6 +180,7 @@ async def run_ml_pipeline(project_id: str, user_id: str = Depends(get_current_us
 
 @router.get("/status/{project_id}")
 async def get_ml_status(project_id: str, user_id: str = Depends(get_current_user_id)):
+    await require_project_owner(project_id, user_id)
     if project_id in _execution_status:
         return _execution_status[project_id]
     
@@ -180,6 +202,9 @@ async def get_ml_status(project_id: str, user_id: str = Depends(get_current_user
 
 @router.get("/dashboard/{project_id}")
 async def get_intelligence_dashboard(project_id: str, user_id: str = Depends(get_current_user_id)):
+    if project_id == "demo_proj" and settings.DEMO_MODE:
+        await _get_or_create_project(project_id, user_id)
+    await require_project_owner(project_id, user_id)
     preds_col = db_manager.get_collection("predictions")
     pred = await preds_col.find_one({"project_id": project_id})
     if not pred:

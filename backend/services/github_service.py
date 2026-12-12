@@ -7,6 +7,8 @@ from typing import Dict, Any, List, Optional, Tuple
 import httpx
 from config import settings
 from security import SecurityInspector
+from constants import SOURCE_CODE_EXTENSIONS
+from constants import is_reportable_source_file
 
 logger = logging.getLogger("InsightX.GitHub")
 
@@ -15,19 +17,77 @@ _TIMEOUT = 20.0
 _MAX_FILE_BYTES = 150_000   # 150 KB per file
 _MAX_FILES_SAMPLED = 60     # cap to stay within rate limits
 
-_ALLOWED_EXTENSIONS = {
-    ".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".cpp", ".c",
-    ".h", ".cs", ".go", ".rs", ".sql", ".html", ".css",
-    ".json", ".yaml", ".yml", ".md",
+_ALLOWED_EXTENSIONS = set(SOURCE_CODE_EXTENSIONS)
+
+GITHUB_EXTENSION_LANGUAGES = {
+    ".py": "Python",
+    ".pyi": "Python",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".java": "Java",
 }
 
 
+class GitHubAPIError(Exception):
+    def __init__(self, status_code: int, detail: str):
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def _normalize_token(token: Optional[str]) -> Optional[str]:
+    if token is None:
+        return None
+
+    normalized = token.strip()
+    if normalized[:7].lower() == "bearer ":
+        normalized = normalized[7:].strip()
+    if not normalized:
+        return None
+    if normalized.lower() == "bearer" or len(normalized) > 4096 or any(
+        char.isspace() or ord(char) < 33 or ord(char) > 126
+        for char in normalized
+    ):
+        raise GitHubAPIError(400, "GitHub token contains invalid characters.")
+    return normalized
+
+
+def _language_from_extension(path: str) -> str:
+    ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    return GITHUB_EXTENSION_LANGUAGES.get(ext, "Other")
+
+
 def _headers(token: Optional[str] = None) -> Dict[str, str]:
-    tok = token or settings.GITHUB_TOKEN
+    configured_token = settings.GITHUB_TOKEN if token is None else token
+    tok = _normalize_token(configured_token)
     h = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     if tok:
         h["Authorization"] = f"Bearer {tok}"
     return h
+
+
+def _raise_for_github_error(response: httpx.Response) -> None:
+    if response.status_code == 401:
+        raise GitHubAPIError(
+            401,
+            "GitHub rejected the configured token. Verify that it is active and has access to this repository.",
+        )
+    if response.status_code == 403:
+        remaining = response.headers.get("X-RateLimit-Remaining")
+        if remaining == "0":
+            raise GitHubAPIError(403, "GitHub API rate limit exceeded. Try again later.")
+        raise GitHubAPIError(
+            403,
+            "GitHub denied access. Verify the token has repository metadata and contents read permissions.",
+        )
+    if response.status_code == 404:
+        raise GitHubAPIError(
+            404,
+            "Repository not found or inaccessible. Private repositories require a valid token with repository metadata and contents read permissions.",
+        )
+    raise GitHubAPIError(502, "GitHub API returned an unexpected response.")
 
 
 def _parse_repo(url: str) -> Optional[Tuple[str, str]]:
@@ -82,6 +142,7 @@ def _parse_file_content(fname: str, raw: str) -> Dict[str, Any]:
     risk_score = round(min((complexity * 2.5) + (loc / 50.0), 99.0), 1)
     return {
         "file": fname,
+        "language": _language_from_extension(fname),
         "loc": loc,
         "complexity": round(complexity, 2),
         "functions": functions_count,
@@ -97,6 +158,7 @@ async def _fetch_file_tree(
     repo: str,
     branch: str,
     hdrs: Dict[str, str],
+    require_contents: bool = False,
 ) -> List[str]:
     """Return list of file paths from the git tree (recursive)."""
     r = await client.get(
@@ -104,6 +166,13 @@ async def _fetch_file_tree(
         headers=hdrs,
         params={"recursive": "1"},
     )
+    if r.status_code in (401, 403):
+        _raise_for_github_error(r)
+    if r.status_code == 404 and require_contents:
+        raise GitHubAPIError(
+            403,
+            "The token can access repository metadata but not its contents. Grant repository Contents: read permission.",
+        )
     if r.status_code != 200:
         return []
     items = r.json().get("tree", [])
@@ -122,12 +191,20 @@ async def _fetch_file_content(
     repo: str,
     path: str,
     hdrs: Dict[str, str],
+    require_contents: bool = False,
 ) -> Optional[str]:
     """Fetch raw file content via GitHub Contents API."""
     r = await client.get(
         f"{GITHUB_API}/repos/{owner}/{repo}/contents/{path}",
         headers={**hdrs, "Accept": "application/vnd.github.raw+json"},
     )
+    if r.status_code in (401, 403):
+        _raise_for_github_error(r)
+    if r.status_code == 404 and require_contents:
+        raise GitHubAPIError(
+            403,
+            "The token can access repository metadata but not its contents. Grant repository Contents: read permission.",
+        )
     if r.status_code == 200:
         return r.text
     return None
@@ -143,12 +220,21 @@ async def analyze_github_repo(repo_url: str, token: Optional[str] = None) -> Dic
 
     async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
         # ── Core repo metadata ──────────────────────────────────────────────
-        repo_r = await client.get(f"{GITHUB_API}/repos/{owner}/{repo}", headers=hdrs)
-        if repo_r.status_code == 404:
-            return {"error": f"Repository '{owner}/{repo}' not found or is private (token required)."}
-        if repo_r.status_code == 403:
-            return {"error": "GitHub API rate limit exceeded or insufficient token permissions."}
-        repo_r.raise_for_status()
+        repo_url_api = f"{GITHUB_API}/repos/{owner}/{repo}"
+        repo_r = await client.get(repo_url_api, headers=hdrs)
+        if repo_r.status_code == 401 and "Authorization" in hdrs:
+            logger.warning(
+                "GitHub rejected a configured token; retrying anonymously for public access."
+            )
+            hdrs = _headers("")
+            repo_r = await client.get(repo_url_api, headers=hdrs)
+            if repo_r.status_code == 404:
+                raise GitHubAPIError(
+                    401,
+                    "GitHub rejected the token and the repository is not public. Verify token validity and repository metadata/contents read access.",
+                )
+        if repo_r.status_code != 200:
+            _raise_for_github_error(repo_r)
         repo_data = repo_r.json()
         default_branch = repo_data.get("default_branch", "main")
 
@@ -182,6 +268,21 @@ async def analyze_github_repo(repo_url: str, token: Optional[str] = None) -> Dic
                 headers={**hdrs, "Accept": "application/vnd.github+json"},
             ),
         )
+        metadata_responses = (
+            commits_r,
+            prs_r,
+            issues_r,
+            contributors_r,
+            workflows_r,
+            runs_r,
+            deps_r,
+        )
+        unauthorized_response = next(
+            (response for response in metadata_responses if response.status_code == 401),
+            None,
+        )
+        if unauthorized_response is not None:
+            _raise_for_github_error(unauthorized_response)
 
         commits = commits_r.json() if commits_r.status_code == 200 else []
         prs = prs_r.json() if prs_r.status_code == 200 else []
@@ -195,7 +296,15 @@ async def analyze_github_repo(repo_url: str, token: Optional[str] = None) -> Dic
             sbom_packages = deps_r.json().get("sbom", {}).get("packages", [])
 
         # ── File tree + content sampling ────────────────────────────────────
-        all_paths = await _fetch_file_tree(client, owner, repo, default_branch, hdrs)
+        requires_private_contents = bool(repo_data.get("private"))
+        all_paths = await _fetch_file_tree(
+            client,
+            owner,
+            repo,
+            default_branch,
+            hdrs,
+            require_contents=requires_private_contents,
+        )
 
         # Prioritise high-value files; cap total
         priority_exts = {".py", ".js", ".ts", ".java", ".go", ".rs", ".cs", ".cpp"}
@@ -209,13 +318,22 @@ async def analyze_github_repo(repo_url: str, token: Optional[str] = None) -> Dic
         blocked_files: List[str] = []
 
         for path in sampled_paths:
+            if not is_reportable_source_file(path):
+                continue
             # Security gate — same rules as ZIP parser
             allowed, reason = SecurityInspector.is_file_allowed(path)
             if not allowed:
                 blocked_files.append(f"{path} ({reason})")
                 continue
 
-            raw = await _fetch_file_content(client, owner, repo, path, hdrs)
+            raw = await _fetch_file_content(
+                client,
+                owner,
+                repo,
+                path,
+                hdrs,
+                require_contents=requires_private_contents,
+            )
             if raw is None:
                 continue
 
@@ -293,6 +411,19 @@ async def analyze_github_repo(repo_url: str, token: Optional[str] = None) -> Dic
         dependency_coupling = round(min(dep_count / 200.0, 0.95), 2) if dep_count else 0.25
         hotspots = []
 
+    language_counts: Dict[str, int] = {}
+    for parsed_file in parsed_files:
+        language = parsed_file.get("language", "Other")
+        if language != "Other":
+            language_counts[language] = language_counts.get(language, 0) + 1
+    detected_languages = list(language_counts)
+    if len(detected_languages) > 1:
+        primary_language = f"Mixed ({', '.join(detected_languages)})"
+    elif detected_languages:
+        primary_language = detected_languages[0]
+    else:
+        primary_language = "Unknown"
+
     open_issue_count = repo_data.get("open_issues_count", len(open_issues))
     total_prs = len(prs)
     churn_rate = round(len(open_prs) / max(total_prs, 1), 2)
@@ -308,6 +439,9 @@ async def analyze_github_repo(repo_url: str, token: Optional[str] = None) -> Dic
         "churn_rate": churn_rate,
         "author_distribution_entropy": author_entropy,
         "risk_keyword_mentions": open_issue_count,
+        "primary_language": primary_language,
+        "language": primary_language,
+        "language_counts": language_counts,
     }
 
     contributor_list = [

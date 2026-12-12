@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   LayoutDashboard, Download, AlertTriangle, ShieldAlert,
@@ -26,12 +26,13 @@ import { NetworkGraph } from '../components/NetworkGraph';
 import { InterventionROICard } from '../components/InterventionROICard';
 import { EvidenceQualityCard } from '../components/EvidenceQualityCard';
 import { DefectForecastCard } from '../components/DefectForecastCard';
+import { ModelPerformanceCard } from '../components/ModelPerformanceCard';
 
 const NA_TEXT = 'Insufficient evidence available for this analysis.';
 
 export const DashboardPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const projectId = searchParams.get('project_id') || 'demo_proj';
+  const projectId = searchParams.get('project_id');
 
   const [data, setData] = useState<DashboardData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -41,6 +42,11 @@ export const DashboardPage: React.FC = () => {
   const printRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!projectId) {
+      setIsLoading(false);
+      return;
+    }
+
     const fetchDashboard = async () => {
       setIsLoading(true);
       setError(null);
@@ -60,6 +66,10 @@ export const DashboardPage: React.FC = () => {
   const handleDownloadPDF = () => {
     if (data) generatePDFReport(data);
   };
+
+  if (!projectId) {
+    return <Navigate to="/analyze" replace />;
+  }
 
   if (isLoading) {
     return (
@@ -110,6 +120,11 @@ export const DashboardPage: React.FC = () => {
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-3">
             <h1 className="text-3xl font-extrabold text-slate-100">{data.project_name}</h1>
+            {projectId === 'demo_proj' && (
+              <span className="px-2 py-1 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] font-mono font-bold text-amber-300">
+                DEMO DATA
+              </span>
+            )}
             <span className="px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-xs font-mono font-bold text-cyan-400">
               {data.filename}
             </span>
@@ -186,7 +201,7 @@ export const DashboardPage: React.FC = () => {
           <div className="mt-2 font-bold text-slate-100 text-xs leading-snug">
             {ml_results.primary_failure_type}
           </div>
-          <span className="mt-2 text-[11px] text-slate-400">RandomForest / XGBoost Classifier</span>
+          <span className="mt-2 text-[11px] text-slate-400">Experimental Random Forest classifier</span>
         </div>
 
         {/* Root Cause Module */}
@@ -202,6 +217,8 @@ export const DashboardPage: React.FC = () => {
         </div>
 
       </div>
+
+      <ModelPerformanceCard modelPerformance={ml_results.model_performance} />
 
       {/* 2. QUALITY FUSION SCORE */}
       {(activeRole === 'executive' || activeRole === 'architect') && (
@@ -466,7 +483,7 @@ export const DashboardPage: React.FC = () => {
                   <span className="text-[10px] font-mono text-slate-500">
                     Source: {decision.source}
                   </span>
-                  {ai_explanations.executive_decisions.evidence_grounded && (
+                  {ai_explanations.executive_decisions?.evidence_grounded && (
                     <span className="flex items-center gap-1 text-[10px] font-mono text-emerald-400">
                       <CheckCircle2 className="h-3 w-3" />
                       Evidence-Grounded

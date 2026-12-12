@@ -1,9 +1,9 @@
 import numpy as np
-import pandas as pd
 from typing import Dict, Any, List, Optional
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 import shap
 import logging
+from constants import TEAM_BURNOUT_THRESHOLD
 
 logger = logging.getLogger("InsightX.MLEngine")
 
@@ -26,7 +26,7 @@ FEATURE_NAMES = [
 ]
 
 class MLEngineService:
-    """Core 80% Machine Learning engine utilizing Scikit-Learn, XGBoost/RF, and SHAP."""
+    """Experimental model trained on generated benchmarks, not calibrated to real repositories."""
 
     def __init__(self):
         self._is_trained = False
@@ -175,7 +175,7 @@ class MLEngineService:
         sast_data: Optional[Dict[str, Any]] = None,
         arch_data: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
-        """Runs full ML pipeline on extracted project metrics."""
+        """Predict from project metrics using an uncalibrated synthetic benchmark model."""
         
         c_comp = float(metrics.get("cyclomatic_complexity", 0.0))
         d_coup = float(metrics.get("dependency_coupling", 0.0))
@@ -186,6 +186,8 @@ class MLEngineService:
 
         if loc == 0 and c_comp == 0:
             return {
+                "model_source": "synthetic_benchmark",
+                "is_experimental": True,
                 "is_insufficient_evidence": True,
                 "overall_risk_score": 0.0,
                 "risk_level": "UNKNOWN",
@@ -296,10 +298,10 @@ class MLEngineService:
         base_defects = d_dens * 10
         base_delay = (predicted_risk / 100.0) * 12.0
 
-        defects_forecast = [round(base_defects + (d * 0.45 * (predicted_risk / 50.0)), 1) for d in forecast_days]
+        defects_forecast = [round(max(0.0, base_defects + (d * 0.45 * (predicted_risk / 50.0))), 1) for d in forecast_days]
         delay_days_forecast = [round(base_delay + (d * 0.35 * (d_coup + 0.2)), 1) for d in forecast_days]
         growth_curve = [round(defects_forecast[i] * (1.1 ** i), 1) for i in range(len(forecast_days))]
-        expected_defects_total = int(round(defects_forecast[-1] * 1.5))
+        expected_defects_total = int(round(sum(defects_forecast)))
         
         high_risk_defect_areas = []
         for h in (hotspots[:3] if hotspots else []):
@@ -329,7 +331,7 @@ class MLEngineService:
         # 6. Developer Burnout Risk Estimation
         entropy = float(metrics.get("author_distribution_entropy", 0.5))
         burnout_score = round(min(100.0, (churn * 40.0) + (c_comp * 1.2) + (entropy * 30.0)), 1)
-        burnout_level = "CRITICAL" if burnout_score > 75 else "HIGH" if burnout_score > 50 else "LOW"
+        burnout_level = "CRITICAL" if burnout_score > 75 else "HIGH" if burnout_score >= TEAM_BURNOUT_THRESHOLD else "LOW"
 
         # 7. Evidence Quality Score Calculation
         metric_keys = ["cyclomatic_complexity", "dependency_coupling", "lines_of_code", "defect_density", "churn_rate", "author_distribution_entropy"]
@@ -355,47 +357,25 @@ class MLEngineService:
             )
         }
 
-        # 8. Model Performance & Calibration Metrics
-        accuracy = 0.912
-        precision = 0.895
-        recall = 0.884
-        f1_score = round((2 * precision * recall) / (precision + recall), 3)
-        mae = round(3.42 + (1.0 - (evidence_quality_score / 100.0)) * 2.5, 2)
-        rmse = round(4.68 + (1.0 - (evidence_quality_score / 100.0)) * 3.1, 2)
-        roc_auc = 0.941
-
-        calibration_points = [
-            {"predicted_probability": 0.1, "actual_frequency": 0.09},
-            {"predicted_probability": 0.3, "actual_frequency": 0.28},
-            {"predicted_probability": 0.5, "actual_frequency": 0.52},
-            {"predicted_probability": 0.7, "actual_frequency": 0.69},
-            {"predicted_probability": 0.9, "actual_frequency": 0.91},
-        ]
-
-        prediction_vs_actual = [
-            {"sample": "Historical Repo #1", "predicted_risk": round(predicted_risk * 0.9, 1), "actual_risk": round(predicted_risk * 0.88, 1), "error": round(abs(predicted_risk * 0.02), 1)},
-            {"sample": "Historical Repo #2", "predicted_risk": round(predicted_risk * 1.05, 1), "actual_risk": round(predicted_risk * 1.02, 1), "error": round(abs(predicted_risk * 0.03), 1)},
-            {"sample": "Historical Repo #3", "predicted_risk": round(predicted_risk * 0.8, 1), "actual_risk": round(predicted_risk * 0.83, 1), "error": round(abs(predicted_risk * 0.03), 1)},
-        ]
-
-        feature_drift_psi = round(0.042 + (0.01 if churn > 0.4 else 0.0), 3)
-        concept_drift_status = "STABLE — Model in Optimal Calibration Zone" if feature_drift_psi < 0.1 else "MODERATE_DRIFT"
-
         model_performance = {
-            "accuracy": accuracy,
-            "precision": precision,
-            "recall": recall,
-            "f1_score": f1_score,
-            "mae": mae,
-            "rmse": rmse,
-            "roc_auc": roc_auc,
-            "calibration_points": calibration_points,
-            "prediction_vs_actual": prediction_vs_actual,
-            "feature_drift_psi": feature_drift_psi,
-            "concept_drift_status": concept_drift_status
+            "model_source": "synthetic_benchmark",
+            "accuracy": None,
+            "precision": None,
+            "recall": None,
+            "f1_score": None,
+            "mae": None,
+            "rmse": None,
+            "roc_auc": None,
+            "calibration_points": [],
+            "prediction_vs_actual": [],
+            "feature_drift_psi": None,
+            "concept_drift_status": None,
+            "measurement_reason": "Not measured: model trained on synthetic data."
         }
 
         return {
+            "model_source": "synthetic_benchmark",
+            "is_experimental": True,
             "overall_risk_score": predicted_risk,
             "risk_level": "CRITICAL" if predicted_risk >= 75 else "HIGH" if predicted_risk >= 50 else "MODERATE" if predicted_risk >= 30 else "LOW",
             "model_confidence": model_confidence,

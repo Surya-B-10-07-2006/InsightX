@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Cpu, ShieldAlert, GitBranch, Clock, DollarSign, Send, ArrowRight, CheckCircle, Zap } from 'lucide-react';
+import { Cpu, ShieldAlert, GitBranch, Clock, DollarSign, ArrowRight, CheckCircle, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const HomePage: React.FC = () => {
@@ -10,7 +10,7 @@ export const HomePage: React.FC = () => {
   const features = [
     {
       icon: ShieldAlert,
-      title: "XGBoost Failure-Type Classification",
+      title: "Random Forest Failure-Type Classification",
       description: "Classifies structural failure modes: Architecture Drift, Tech Debt Surge, API Bottlenecks, and Resource Exhaustion.",
       color: "from-cyan-500 to-blue-600"
     },
@@ -37,12 +37,6 @@ export const HomePage: React.FC = () => {
       title: "Intervention ROI Calculator",
       description: "Calculates cost savings ($), delay days saved, and risk reduction percentage for every preventive action.",
       color: "from-pink-500 to-rose-600"
-    },
-    {
-      icon: Send,
-      title: "Twilio WhatsApp Risk Delivery",
-      description: "Sends structured WhatsApp risk alerts to verified signup phone numbers stored securely in MongoDB.",
-      color: "from-teal-400 to-cyan-600"
     }
   ];
 
@@ -83,7 +77,7 @@ export const HomePage: React.FC = () => {
             transition={{ delay: 0.2 }}
             className="text-base sm:text-lg text-slate-400 font-normal leading-relaxed"
           >
-            Upload PHR PDFs or Project ZIP source code for instant static analysis, XGBoost risk classification, SHAP feature importance, NetworkX root-cause graphs, and automated WhatsApp risk alerts.
+            Connect a GitHub repository for static analysis, risk classification, SHAP feature importance, and NetworkX root-cause graphs.
           </motion.p>
 
           <motion.div
@@ -93,10 +87,10 @@ export const HomePage: React.FC = () => {
             className="flex flex-wrap items-center justify-center gap-4 pt-2"
           >
             <Link
-              to={isAuthenticated ? "/upload" : "/auth"}
+              to={isAuthenticated ? "/analyze" : "/auth"}
               className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 via-sky-500 to-purple-600 px-7 py-3.5 text-sm font-bold text-slate-950 shadow-xl shadow-cyan-500/20 hover:shadow-cyan-500/40 hover:scale-105 transition-all"
             >
-              <span>{isAuthenticated ? "Upload Project Now" : "Get Started / Register"}</span>
+              <span>{isAuthenticated ? "Analyze Repository" : "Get Started / Register"}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
 
